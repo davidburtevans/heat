@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Heat">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#2a1d16">
+<title>Heat</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232a1d16'/%3E%3Cpath d='M32 10c8 10 14 16 14 26a14 14 0 0 1-28 0c0-6 3-10 6-13 0 5 3 8 6 8-2-8 0-15 2-21z' fill='%23ffa040'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%232a1d16'/%3E%3Cpath d='M32 10c8 10 14 16 14 26a14 14 0 0 1-28 0c0-6 3-10 6-13 0 5 3 8 6 8-2-8 0-15 2-21z' fill='%23ffa040'/%3E%3C/svg%3E">
+<style>
+:root{--bg:#1c1410;--card:#2a1d16;--card2:#35261d;--edge:#4a382c;--text:#faecd6;--label:#cdbca6;--dim:#8c7c6c;
+  --hot:#ffa040;--cold:#65baff;--ok:#6edc6e;--bad:#ff7a6a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--text);font-family:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif}
+body{padding:calc(env(safe-area-inset-top) + 10px) 12px calc(env(safe-area-inset-bottom) + 24px)}
+header{display:flex;align-items:center;justify-content:space-between;margin:2px 4px 12px}
+header h1{font-size:26px;margin:0;font-weight:600}
+.conn{font-size:14px;color:var(--dim)}
+.conn b{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--dim);margin-right:6px;vertical-align:0}
+.conn.on b{background:var(--ok)}
+.iconbtn{background:none;border:0;color:var(--label);font-size:26px;padding:4px 8px}
+.card{background:var(--card);border:1px solid var(--edge);border-radius:18px;padding:16px;margin-bottom:14px}
+.card.off{opacity:.55}
+.top{display:flex;justify-content:space-between;align-items:baseline}
+.name{font-size:22px;font-weight:600}
+.room{font-size:15px;color:var(--label)}
+.room big{font-size:22px;color:var(--text);font-weight:600}
+.setrow{display:flex;align-items:center;justify-content:space-between;margin:14px 0 6px}
+.step{width:76px;height:76px;border-radius:50%;border:0;background:var(--card2);color:var(--text);font-size:44px;line-height:1;font-weight:300}
+.step:active{background:var(--edge)}
+.setval{text-align:center}
+.setval .v{font-size:64px;font-weight:600;line-height:1}
+.setval .l{font-size:14px;color:var(--label);margin-top:4px}
+.status{text-align:center;font-size:17px;color:var(--label);min-height:24px;margin:6px 0 10px}
+.btnrow{display:flex;gap:8px;margin-top:10px}
+.btn{flex:1;border:1px solid var(--edge);background:var(--card2);color:var(--text);border-radius:12px;font-size:17px;padding:13px 6px}
+.btn:active{background:var(--edge)}
+.btn.main{background:#4a3020;border-color:#7a5030}
+.seg{display:flex;background:var(--card2);border-radius:12px;padding:3px;margin-top:10px}
+.seg button{flex:1;border:0;background:none;color:var(--label);font-size:15px;padding:10px 2px;border-radius:9px}
+.seg button.sel{background:#5a3a24;color:var(--text);font-weight:600}
+.seglabel{font-size:13px;color:var(--dim);margin:12px 2px -4px}
+.house .row{display:flex;justify-content:space-between;padding:9px 2px;border-bottom:1px solid var(--edge);font-size:18px}
+.house .row:last-child{border-bottom:0}
+.house .row span:last-child{font-weight:600}
+.house .old{color:var(--dim);font-weight:400!important}
+.hint{color:var(--dim);font-size:14px;text-align:center;margin:8px 0}
+.overlay{position:fixed;inset:0;background:var(--bg);overflow:auto;padding:calc(env(safe-area-inset-top) + 10px) 14px calc(env(safe-area-inset-bottom) + 24px);display:none}
+.overlay.show{display:block}
+.overlay h2{font-size:24px;margin:6px 0 14px}
+.prow{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--edge);border-radius:14px;padding:12px;margin-bottom:10px}
+.prow .pl{flex:1}
+.prow .pl div{font-size:14px;color:var(--label);margin-bottom:4px}
+.prow input[type=time]{font-size:20px;background:var(--card2);color:var(--text);border:1px solid var(--edge);border-radius:10px;padding:8px;width:100%}
+.prow .tv{font-size:26px;font-weight:600;width:54px;text-align:center}
+.sstep{width:46px;height:46px;border-radius:50%;border:0;background:var(--card2);color:var(--text);font-size:28px}
+label.chk{display:flex;align-items:center;gap:10px;font-size:17px;margin:14px 4px}
+label.chk input{width:22px;height:22px}
+.field{margin-bottom:14px}
+.field div{font-size:14px;color:var(--label);margin-bottom:5px}
+.field input{width:100%;font-size:17px;padding:11px;border-radius:10px;border:1px solid var(--edge);background:var(--card2);color:var(--text)}
+.msg{color:var(--hot);text-align:center;min-height:20px;font-size:15px;margin:6px 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>Heat</h1>
+  <div><span class="conn" id="conn"><b></b>Connecting</span><button class="iconbtn" id="gear" aria-label="Settings">&#9881;</button></div>
+</header>
+<div id="units"></div>
+<div class="card house" id="house" style="display:none"><div class="name" style="margin-bottom:6px">Around the house</div><div id="houseRows"></div></div>
+<div class="hint" id="hint"></div>
+
+<!-- Schedule editor -->
+<div class="overlay" id="schedPage">
+  <h2 id="schedTitle">Schedule</h2>
+  <div class="seg" id="dayTabs"><button data-d="wd" class="sel">Weekdays</button><button data-d="we">Weekends</button></div>
+  <div style="height:12px"></div>
+  <div id="periods"></div>
+  <label class="chk" id="copyRow"><input type="checkbox" id="copyOther"> <span id="copyLabel">Also use for the other room</span></label>
+  <div class="msg" id="schedMsg"></div>
+  <div class="btnrow"><button class="btn" id="schedCancel">Cancel</button><button class="btn main" id="schedSave">Save</button></div>
+</div>
+
+<!-- Settings -->
+<div class="overlay" id="setPage">
+  <h2>Settings</h2>
+  <div class="field"><div>Server address (from EMQX Cloud)</div><input id="sHost" autocapitalize="none" autocomplete="off" placeholder="xxxxxxxx.ala.us-east-1.emqxsl.com"></div>
+  <div class="field"><div>Username</div><input id="sUser" autocapitalize="none" autocomplete="off"></div>
+  <div class="field"><div>Password</div><input id="sPass" type="password" autocomplete="off"></div>
+  <div class="field"><div>House name (topic prefix)</div><input id="sPrefix" autocapitalize="none" value="momhouse"></div>
+  <div class="field"><div>Controllers (comma separated)</div><input id="sUnits" autocapitalize="none" value="unit1,unit2"></div>
+  <div class="msg" id="setMsg"></div>
+  <div class="btnrow"><button class="btn" id="setCancel">Cancel</button><button class="btn main" id="setSave">Save</button></div>
+  <div class="btnrow"><button class="btn" id="setLink">Copy setup link for another phone</button></div>
+  <p class="hint">The setup link holds the password. Send it only to people who should control the heat.</p>
+</div>
+
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+var cfg = loadCfg(), client = null, units = {}, house = null, pend = {}, editing = null, editDay = 'wd', draft = null;
+var MODES = [['off','Off'],['heat','Heat'],['cool','Cool'],['auto','Auto']];
+var FANS = [['auto','Auto'],['low','Low'],['medium','Med'],['high','High']];
+var PNAMES = ['Wake','Day','Evening','Night'];
+
+function loadCfg() {
+  // A setup link (#cfg=...) fills in the settings once, then is removed from the address bar
+  var m = location.hash.match(/cfg=([^&]+)/);
+  if (m) {
+    try {
+      var c = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));
+      try { localStorage.setItem('heatcfg', JSON.stringify(c)); } catch (e) {}
+      history.replaceState(null, '', location.pathname);
+      return c;
+    } catch (e) {}
+  }
+  try { return JSON.parse(localStorage.getItem('heatcfg') || 'null'); } catch (e) { return null; }
+}
+function unitIds() { return ((cfg && cfg.units) || 'unit1,unit2').split(',').map(function (s) { return s.trim(); }).filter(Boolean); }
+function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function fmtTime(epoch) {
+  var d = new Date(epoch * 1000), h = d.getHours(), m = d.getMinutes();
+  return (h % 12 || 12) + ':' + (m < 10 ? '0' : '') + m + ' ' + (h < 12 ? 'AM' : 'PM');
+}
+function dayWord(epoch) {
+  var d = new Date(epoch * 1000), n = new Date();
+  if (d.toDateString() === n.toDateString()) return '';
+  var t = new Date(n); t.setDate(n.getDate() + 1);
+  if (d.toDateString() === t.toDateString()) return ' tomorrow';
+  return ' ' + d.toLocaleDateString(undefined, {weekday: 'long'});
+}
+function minToStr(m) { var h = Math.floor(m / 60), mm = m % 60; return (h < 10 ? '0' : '') + h + ':' + (mm < 10 ? '0' : '') + mm; }
+function strToMin(s) { var p = s.split(':'); return (+p[0]) * 60 + (+p[1]); }
+
+// ---------- connection ----------
+function connect() {
+  if (client) { try { client.end(true); } catch (e) {} client = null; }
+  if (!cfg || !cfg.host || !cfg.user) { showSettings(); setConn(false, 'Not set up'); return; }
+  setConn(false, 'Connecting');
+  // EMQX Cloud uses port 8084 for secure web connections; HiveMQ Cloud uses 8884
+  var wsPort = /hivemq\.cloud$/i.test(cfg.host) ? 8884 : 8084;
+  client = mqtt.connect('wss://' + cfg.host + ':' + wsPort + '/mqtt', {
+    username: cfg.user, password: cfg.pass, reconnectPeriod: 4000, connectTimeout: 15000,
+    clientId: 'heatapp-' + Math.random().toString(16).slice(2, 10)
+  });
+  client.on('connect', function () {
+    setConn(true, 'Connected');
+    var p = cfg.prefix || 'momhouse';
+    client.subscribe([p + '/+/state', p + '/+/status', p + '/house'], {qos: 1});
+  });
+  client.on('reconnect', function () { setConn(false, 'Reconnecting'); });
+  client.on('offline', function () { setConn(false, 'Offline'); });
+  client.on('error', function (e) {
+    var t = String(e && e.message || e);
+    setConn(false, /auth|password|Not authorized/i.test(t) ? 'Wrong username or password' : 'Can\'t connect');
+  });
+  client.on('message', function (topic, payload) {
+    var p = cfg.prefix || 'momhouse', parts = topic.split('/'), body = payload.toString();
+    if (topic === p + '/house') { try { house = JSON.parse(body); drawHouse(); } catch (e) {} return; }
+    var id = parts[1];
+    if (unitIds().indexOf(id) < 0) return;
+    units[id] = units[id] || {};
+    if (parts[2] === 'status') units[id].online = body === 'online';
+    if (parts[2] === 'state') { try { units[id].s = JSON.parse(body); } catch (e) {} }
+    drawUnit(id);
+  });
+}
+function setConn(on, text) {
+  var e = document.getElementById('conn');
+  e.className = 'conn' + (on ? ' on' : '');
+  e.innerHTML = '<b></b>' + esc(text);
+}
+function send(id, obj) {
+  if (!client || !client.connected) { flash(id, 'Not connected - try again in a moment'); return false; }
+  if (units[id] && units[id].online === false) flash(id, 'This controller is offline right now');
+  client.publish((cfg.prefix || 'momhouse') + '/' + id + '/cmd', JSON.stringify(obj), {qos: 1});
+  return true;
+}
+function flash(id, text) {
+  var e = document.getElementById('msg-' + id);
+  if (!e) return;
+  e.textContent = text;
+  clearTimeout(e._t);
+  e._t = setTimeout(function () { e.textContent = ''; }, 5000);
+}
+
+// ---------- unit cards ----------
+function buildCards() {
+  var box = document.getElementById('units');
+  box.innerHTML = '';
+  unitIds().forEach(function (id) {
+    var c = document.createElement('div');
+    c.className = 'card';
+    c.id = 'card-' + id;
+    c.innerHTML =
+      '<div class="top"><div class="name" id="name-' + id + '">' + esc(id) + '</div>' +
+      '<div class="room">Room <big id="room-' + id + '">--</big></div></div>' +
+      '<div class="setrow"><button class="step" data-u="' + id + '" data-d="-1" aria-label="Cooler">&minus;</button>' +
+      '<div class="setval"><div class="v" id="set-' + id + '">--</div><div class="l" id="setl-' + id + '">Set to</div></div>' +
+      '<button class="step" data-u="' + id + '" data-d="1" aria-label="Warmer">+</button></div>' +
+      '<div class="status" id="st-' + id + '">Waiting for the controller...</div>' +
+      '<div class="msg" id="msg-' + id + '"></div>' +
+      '<div class="btnrow"><button class="btn" id="hold-' + id + '">Hold</button>' +
+      '<button class="btn" id="sched-' + id + '">Schedule</button></div>' +
+      '<div class="seglabel">Mode</div><div class="seg" id="mode-' + id + '">' +
+      MODES.map(function (m) { return '<button data-v="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="seglabel">Fan</div><div class="seg" id="fan-' + id + '">' +
+      FANS.map(function (m) { return '<button data-v="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>';
+    box.appendChild(c);
+    c.querySelectorAll('.step').forEach(function (b) { b.onclick = function () { nudge(id, +b.dataset.d); }; });
+    document.getElementById('mode-' + id).onclick = function (e) {
+      var v = e.target.dataset.v; if (!v) return;
+      if (send(id, {mode: v})) { units[id].s && (units[id].s.mode = v); drawUnit(id); }
+    };
+    document.getElementById('fan-' + id).onclick = function (e) {
+      var v = e.target.dataset.v; if (!v) return;
+      if (send(id, {fan: v})) { units[id].s && (units[id].s.fan = v); drawUnit(id); }
+    };
+    document.getElementById('hold-' + id).onclick = function () { holdBtn(id); };
+    document.getElementById('sched-' + id).onclick = function () { openSched(id); };
+    units[id] = units[id] || {};
+    drawUnit(id);
+  });
+}
+
+// + and -: show the new number right away, send it once the taps stop
+function nudge(id, d) {
+  var u = units[id];
+  if (!u || !u.s) return;
+  if (u.s.mode === 'off' || u.s.mode === 'fan') { flash(id, 'Pick Heat, Cool or Auto first'); return; }
+  var p = pend[id] || (pend[id] = {v: u.s.set});
+  p.v = Math.max(62, Math.min(86, p.v + d));
+  clearTimeout(p.t);
+  p.t = setTimeout(function () {
+    if (send(id, {set: p.v})) { p.sentAt = Date.now(); }
+    else delete pend[id];
+    drawUnit(id);
+  }, 1200);
+  drawUnit(id);
+}
+function holdBtn(id) {
+  var s = units[id] && units[id].s;
+  if (!s) return;
+  if (s.hold || s.ovr) send(id, {resume: true});
+  else send(id, {hold: true, t: s.set});
+}
+
+function drawUnit(id) {
+  var u = units[id] || {}, s = u.s, card = document.getElementById('card-' + id);
+  if (!card) return;
+  if (!s) return;
+  var p = pend[id];
+  if (p && p.sentAt && Date.now() - p.sentAt > 8000) { delete pend[id]; p = null; }
+  if (p && p.sentAt && s.set === p.v && Date.now() - p.sentAt > 500) { delete pend[id]; p = null; }
+  document.getElementById('name-' + id).textContent = s.name || id;
+  document.getElementById('room-' + id).textContent = s.room == null ? '--' : Math.round(s.room) + '\u00b0';
+  var active = s.mode !== 'off' && s.mode !== 'fan';
+  document.getElementById('set-' + id).textContent = active ? (p ? p.v : s.set) + '\u00b0' : (s.mode === 'fan' ? 'Fan' : 'Off');
+  document.getElementById('setl-' + id).textContent = active ? (s.mode === 'cool' ? 'Cool to' : s.mode === 'auto' ? 'Keep at' : 'Heat to') : '';
+  var st;
+  if (u.online === false) st = 'Controller is offline';
+  else if (!active) st = s.mode === 'fan' ? 'Fan only' : 'Turned off';
+  else if (p) st = 'Changing to ' + p.v + '\u00b0...';
+  else if (s.hold) st = 'Holding ' + s.hold_f + '\u00b0 until you resume';
+  else if (s.ovr && s.until) st = 'Until ' + fmtTime(s.until) + dayWord(s.until) + ', then ' + s.next_f + '\u00b0';
+  else if (s.ovr) st = 'Changed by hand';
+  else if (s.next_at) st = 'On schedule \u00b7 ' + s.next_f + '\u00b0 at ' + fmtTime(s.next_at) + dayWord(s.next_at);
+  else st = 'On schedule';
+  document.getElementById('st-' + id).textContent = st;
+  card.className = 'card' + (u.online === false ? ' off' : '');
+  var hb = document.getElementById('hold-' + id);
+  hb.textContent = s.hold || s.ovr ? 'Resume schedule' : 'Hold ' + s.set + '\u00b0';
+  hb.className = 'btn' + (s.hold || s.ovr ? ' main' : '');
+  hb.disabled = !active;
+  document.querySelectorAll('#mode-' + id + ' button').forEach(function (b) {
+    b.className = (b.dataset.v === s.mode || (b.dataset.v === 'auto' && s.mode === 'auto')) ? 'sel' : '';
+  });
+  document.querySelectorAll('#fan-' + id + ' button').forEach(function (b) { b.className = b.dataset.v === s.fan ? 'sel' : ''; });
+  var ou = otherUnit(id);
+  document.getElementById('hint').textContent = '';
+}
+function otherUnit(id) { var l = unitIds(); return l.length === 2 ? l[0] === id ? l[1] : l[0] : null; }
+
+// ---------- house temperatures (from the big screen) ----------
+function drawHouse() {
+  if (!house || !house.tiles) return;
+  var rows = house.tiles.filter(function (t) { return t.t != null; }).map(function (t) {
+    var old = t.age < 0 || t.age > 900;
+    return '<div class="row"><span>' + esc(t.n) + '</span><span class="' + (old ? 'old' : '') + '">' +
+      Math.round(t.t) + '\u00b0' + (t.h != null ? ' <small style="color:var(--dim);font-weight:400">' + Math.round(t.h) + '%</small>' : '') +
+      (old ? ' (old)' : '') + '</span></div>';
+  });
+  document.getElementById('houseRows').innerHTML = rows.join('');
+  document.getElementById('house').style.display = rows.length ? '' : 'none';
+}
+
+// ---------- schedule editor ----------
+function openSched(id) {
+  var s = units[id] && units[id].s;
+  if (!s) return;
+  editing = id;
+  draft = {wd: s.wd.map(function (p) { return p.slice(); }), we: s.we.map(function (p) { return p.slice(); })};
+  editDay = 'wd';
+  document.getElementById('schedTitle').textContent = (s.name || id) + ' schedule';
+  var o = otherUnit(id), on = o && units[o] && units[o].s;
+  document.getElementById('copyRow').style.display = on ? '' : 'none';
+  if (on) document.getElementById('copyLabel').textContent = 'Also use for ' + (units[o].s.name || o);
+  document.getElementById('copyOther').checked = false;
+  document.getElementById('schedMsg').textContent = '';
+  drawPeriods();
+  document.getElementById('schedPage').classList.add('show');
+}
+function drawPeriods() {
+  document.querySelectorAll('#dayTabs button').forEach(function (b) { b.className = b.dataset.d === editDay ? 'sel' : ''; });
+  var box = document.getElementById('periods');
+  box.innerHTML = draft[editDay].map(function (p, i) {
+    return '<div class="prow"><div class="pl"><div>' + PNAMES[i] + '</div><input type="time" data-i="' + i + '" value="' + minToStr(p[0]) + '"></div>' +
+      '<button class="sstep" data-i="' + i + '" data-d="-1">&minus;</button><div class="tv">' + p[1] + '\u00b0</div>' +
+      '<button class="sstep" data-i="' + i + '" data-d="1">+</button></div>';
+  }).join('');
+  box.querySelectorAll('input[type=time]').forEach(function (inp) {
+    inp.onchange = function () { if (inp.value) draft[editDay][+inp.dataset.i][0] = strToMin(inp.value); };
+  });
+  box.querySelectorAll('.sstep').forEach(function (b) {
+    b.onclick = function () {
+      var p = draft[editDay][+b.dataset.i];
+      p[1] = Math.max(62, Math.min(86, p[1] + (+b.dataset.d)));
+      drawPeriods();
+    };
+  });
+}
+document.getElementById('dayTabs').onclick = function (e) { if (e.target.dataset.d) { editDay = e.target.dataset.d; drawPeriods(); } };
+document.getElementById('schedCancel').onclick = function () { document.getElementById('schedPage').classList.remove('show'); };
+document.getElementById('schedSave').onclick = function () {
+  ['wd', 'we'].forEach(function (k) { draft[k].sort(function (a, b) { return a[0] - b[0]; }); });
+  for (var k in draft) for (var i = 1; i < 4; i++) if (draft[k][i][0] === draft[k][i - 1][0]) {
+    document.getElementById('schedMsg').textContent = 'Two times are the same - change one of them.';
+    return;
+  }
+  var ok = send(editing, {wd: draft.wd, we: draft.we});
+  var o = otherUnit(editing);
+  if (ok && o && document.getElementById('copyOther').checked) send(o, {wd: draft.wd, we: draft.we});
+  if (ok) document.getElementById('schedPage').classList.remove('show');
+  else document.getElementById('schedMsg').textContent = 'Not connected - try again in a moment.';
+};
+
+// ---------- settings ----------
+function showSettings() {
+  var c = cfg || {};
+  document.getElementById('sHost').value = c.host || '';
+  document.getElementById('sUser').value = c.user || '';
+  document.getElementById('sPass').value = c.pass || '';
+  document.getElementById('sPrefix').value = c.prefix || 'momhouse';
+  document.getElementById('sUnits').value = c.units || 'unit1,unit2';
+  document.getElementById('setMsg').textContent = '';
+  document.getElementById('setPage').classList.add('show');
+}
+function readSettings() {
+  return {
+    host: document.getElementById('sHost').value.trim().replace(/^\w+:\/\//, '').replace(/[:\/].*$/, ''),
+    user: document.getElementById('sUser').value.trim(),
+    pass: document.getElementById('sPass').value,
+    prefix: document.getElementById('sPrefix').value.trim() || 'momhouse',
+    units: document.getElementById('sUnits').value.trim() || 'unit1,unit2'
+  };
+}
+document.getElementById('gear').onclick = showSettings;
+document.getElementById('setCancel').onclick = function () { if (cfg) document.getElementById('setPage').classList.remove('show'); };
+document.getElementById('setSave').onclick = function () {
+  var c = readSettings();
+  if (!c.host || !c.user || !c.pass) { document.getElementById('setMsg').textContent = 'Fill in the server address, username and password.'; return; }
+  cfg = c;
+  try { localStorage.setItem('heatcfg', JSON.stringify(cfg)); } catch (e) {}
+  document.getElementById('setPage').classList.remove('show');
+  units = {}; pend = {};
+  buildCards();
+  connect();
+};
+document.getElementById('setLink').onclick = function () {
+  var c = readSettings();
+  var link = location.origin + location.pathname + '#cfg=' + encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(c)))));
+  var done = function () { document.getElementById('setMsg').textContent = 'Link copied. Text it to her phone and have her open it.'; };
+  if (navigator.clipboard) navigator.clipboard.writeText(link).then(done, function () { prompt('Copy this link:', link); });
+  else prompt('Copy this link:', link);
+};
+
+// Refresh the "until 5:00 PM" wording every minute; reconnect when the app comes back to the front
+setInterval(function () { unitIds().forEach(drawUnit); }, 60000);
+document.addEventListener('visibilitychange', function () {
+  if (!document.hidden && client && !client.connected) client.reconnect();
+});
+
+buildCards();
+if (typeof mqtt === 'undefined') setConn(false, 'No internet');
+else connect();
+</script>
+</body>
+</html>
