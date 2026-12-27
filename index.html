@@ -209,7 +209,9 @@ function buildCards() {
       '<div class="seglabel">Mode</div><div class="seg" id="mode-' + id + '">' +
       MODES.map(function (m) { return '<button data-v="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>' +
       '<div class="seglabel">Fan</div><div class="seg" id="fan-' + id + '">' +
-      FANS.map(function (m) { return '<button data-v="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>';
+      FANS.map(function (m) { return '<button data-v="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>' +
+      '<div class="seglabel">Follow me (use the box\'s thermometer)</div><div class="seg" id="fol-' + id + '">' +
+      '<button data-v="1">On</button><button data-v="0">Off</button></div>';
     box.appendChild(c);
     c.querySelectorAll('.step').forEach(function (b) { b.onclick = function () { nudge(id, +b.dataset.d); }; });
     document.getElementById('mode-' + id).onclick = function (e) {
@@ -219,6 +221,10 @@ function buildCards() {
     document.getElementById('fan-' + id).onclick = function (e) {
       var v = e.target.dataset.v; if (!v) return;
       if (send(id, {fan: v})) { units[id].s && (units[id].s.fan = v); drawUnit(id); }
+    };
+    document.getElementById('fol-' + id).onclick = function (e) {
+      var v = e.target.dataset.v; if (!v) return;
+      if (send(id, {follow: v === '1'})) { units[id].s && (units[id].s.follow = v === '1'); drawUnit(id); }
     };
     document.getElementById('hold-' + id).onclick = function () { holdBtn(id); };
     document.getElementById('sched-' + id).onclick = function () { openSched(id); };
@@ -233,7 +239,7 @@ function nudge(id, d) {
   if (!u || !u.s) return;
   if (u.s.mode === 'off' || u.s.mode === 'fan') { flash(id, 'Pick Heat, Cool or Auto first'); return; }
   var p = pend[id] || (pend[id] = {v: u.s.set});
-  p.v = Math.max(62, Math.min(86, p.v + d));
+  p.v = Math.max(50, Math.min(86, p.v + d));
   clearTimeout(p.t);
   p.t = setTimeout(function () {
     if (send(id, {set: p.v})) { p.sentAt = Date.now(); }
@@ -270,6 +276,8 @@ function drawUnit(id) {
   else if (s.ovr) st = 'Changed by hand';
   else if (s.next_at) st = 'On schedule \u00b7 ' + s.next_f + '\u00b0 at ' + fmtTime(s.next_at) + dayWord(s.next_at);
   else st = 'On schedule';
+  if (active && u.online !== false && !p && s.low === 'off') st += ' \u00b7 unit resting (warm enough)';
+  else if (active && u.online !== false && !p && s.low === 'on') st += ' \u00b7 unit heating at its lowest';
   document.getElementById('st-' + id).textContent = st;
   card.className = 'card' + (u.online === false ? ' off' : '');
   var hb = document.getElementById('hold-' + id);
@@ -280,6 +288,7 @@ function drawUnit(id) {
     b.className = (b.dataset.v === s.mode || (b.dataset.v === 'auto' && s.mode === 'auto')) ? 'sel' : '';
   });
   document.querySelectorAll('#fan-' + id + ' button').forEach(function (b) { b.className = b.dataset.v === s.fan ? 'sel' : ''; });
+  document.querySelectorAll('#fol-' + id + ' button').forEach(function (b) { b.className = (b.dataset.v === '1') === (s.follow === true) && s.follow !== undefined ? 'sel' : ''; });
   var ou = otherUnit(id);
   document.getElementById('hint').textContent = '';
 }
@@ -328,7 +337,7 @@ function drawPeriods() {
   box.querySelectorAll('.sstep').forEach(function (b) {
     b.onclick = function () {
       var p = draft[editDay][+b.dataset.i];
-      p[1] = Math.max(62, Math.min(86, p[1] + (+b.dataset.d)));
+      p[1] = Math.max(50, Math.min(86, p[1] + (+b.dataset.d)));
       drawPeriods();
     };
   });
