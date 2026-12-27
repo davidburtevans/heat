@@ -63,6 +63,11 @@ label.chk input{width:22px;height:22px}
 .field{margin-bottom:14px}
 .field div{font-size:14px;color:var(--label);margin-bottom:5px}
 .field input{width:100%;font-size:17px;padding:11px;border-radius:10px;border:1px solid var(--edge);background:var(--card2);color:var(--text)}
+#gSvg{width:100%;height:340px;display:block;touch-action:pan-y}
+#gLeg{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+#gLeg span{font-size:14px;padding:6px 10px;border-radius:14px;background:var(--card2);user-select:none}
+#gLeg span.off{opacity:.35}
+#gRead{min-height:20px;font-size:15px;color:var(--label);text-align:center;margin-top:6px}
 .msg{color:var(--hot);text-align:center;min-height:20px;font-size:15px;margin:6px 0}
 </style>
 </head>
@@ -72,7 +77,8 @@ label.chk input{width:22px;height:22px}
   <div><span class="conn" id="conn"><b></b>Connecting</span><button class="iconbtn" id="gear" aria-label="Settings">&#9881;</button></div>
 </header>
 <div id="units"></div>
-<div class="card house" id="house" style="display:none"><div class="name" style="margin-bottom:6px">Around the house</div><div id="houseRows"></div></div>
+<div class="card house" id="house" style="display:none"><div class="name" style="margin-bottom:6px">Around the house</div><div id="houseRows"></div>
+  <div class="btnrow" id="graphRow" style="display:none"><button class="btn" id="graphBtn">Temperature graph</button></div></div>
 <div class="hint" id="hint"></div>
 
 <!-- Schedule editor -->
@@ -86,6 +92,17 @@ label.chk input{width:22px;height:22px}
   <div class="btnrow"><button class="btn" id="schedCancel">Cancel</button><button class="btn main" id="schedSave">Save</button></div>
 </div>
 
+<!-- Temperature graph (history from ThingSpeak) -->
+<div class="overlay" id="graphPage">
+  <h2>House temperatures</h2>
+  <div class="seg" id="gRange"><button data-d="1" class="sel">24 hours</button><button data-d="3">3 days</button><button data-d="7">7 days</button></div>
+  <div id="gLeg"></div>
+  <svg id="gSvg"></svg>
+  <div id="gRead">Touch the graph to see the readings</div>
+  <div class="msg" id="gMsg"></div>
+  <div class="btnrow"><button class="btn" id="gClose">Close</button></div>
+</div>
+
 <!-- Settings -->
 <div class="overlay" id="setPage">
   <h2>Settings</h2>
@@ -94,6 +111,8 @@ label.chk input{width:22px;height:22px}
   <div class="field"><div>Password</div><input id="sPass" type="password" autocomplete="off"></div>
   <div class="field"><div>House name (topic prefix)</div><input id="sPrefix" autocapitalize="none" value="momhouse"></div>
   <div class="field"><div>Controllers (comma separated)</div><input id="sUnits" autocapitalize="none" value="unit1,unit2"></div>
+  <div class="field"><div>ThingSpeak temperature channel ID (for the graph)</div><input id="sTsId" inputmode="numeric" autocomplete="off"></div>
+  <div class="field"><div>ThingSpeak Read API Key</div><input id="sTsKey" autocapitalize="characters" autocomplete="off"></div>
   <div class="msg" id="setMsg"></div>
   <div class="btnrow"><button class="btn" id="setCancel">Cancel</button><button class="btn main" id="setSave">Save</button></div>
   <div class="btnrow"><button class="btn" id="setLink">Copy setup link for another phone</button></div>
@@ -296,7 +315,11 @@ function otherUnit(id) { var l = unitIds(); return l.length === 2 ? l[0] === id 
 
 // ---------- house temperatures (from the big screen) ----------
 function drawHouse() {
-  if (!house || !house.tiles) return;
+  if (!house || !house.tiles) {
+    document.getElementById('house').style.display = hasGraph() ? '' : 'none';
+    document.getElementById('graphRow').style.display = hasGraph() ? '' : 'none';
+    return;
+  }
   var rows = house.tiles.filter(function (t) { return t.t != null; }).map(function (t) {
     var old = t.age < 0 || t.age > 900;
     return '<div class="row"><span>' + esc(t.n) + '</span><span class="' + (old ? 'old' : '') + '">' +
@@ -304,7 +327,8 @@ function drawHouse() {
       (old ? ' (old)' : '') + '</span></div>';
   });
   document.getElementById('houseRows').innerHTML = rows.join('');
-  document.getElementById('house').style.display = rows.length ? '' : 'none';
+  document.getElementById('house').style.display = rows.length || hasGraph() ? '' : 'none';
+  document.getElementById('graphRow').style.display = hasGraph() ? '' : 'none';
 }
 
 // ---------- schedule editor ----------
@@ -357,6 +381,125 @@ document.getElementById('schedSave').onclick = function () {
   else document.getElementById('schedMsg').textContent = 'Not connected - try again in a moment.';
 };
 
+// ---------- temperature graph (ThingSpeak history) ----------
+var GCOL = ['#ef5350', '#64b5f6', '#81c784', '#ffb74d', '#ba68c8', '#4dd0e1', '#fff176', '#f48fb1'];
+var G = {days: 1, names: [], pts: [], show: [], ch: null};
+function hasGraph() { return !!(cfg && cfg.tsId && cfg.tsKey); }
+function openGraph() {
+  document.getElementById('graphPage').classList.add('show');
+  loadGraph();
+}
+function loadGraph() {
+  var msg = document.getElementById('gMsg');
+  msg.textContent = 'Loading...';
+  var url = 'https://api.thingspeak.com/channels/' + encodeURIComponent(cfg.tsId) + '/feeds.json?api_key=' +
+            encodeURIComponent(cfg.tsKey) + '&days=' + G.days + '&results=8000';
+  fetch(url).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }).then(function (j) {
+    var ch = j.channel || {}, names = [], keys = [];
+    for (var i = 1; i <= 8; i++) if (ch['field' + i]) { names.push(ch['field' + i]); keys.push('field' + i); }
+    var pts = (j.feeds || []).map(function (f) {
+      return [Date.parse(f.created_at)].concat(keys.map(function (k) {
+        var v = parseFloat(f[k]); return isNaN(v) ? null : v;
+      }));
+    });
+    if (G.names.join('|') !== names.join('|')) G.show = names.map(function () { return true; });
+    G.names = names; G.pts = pts;
+    msg.textContent = pts.length ? '' : 'No readings in this time range';
+    drawLegend(); drawGraph();
+  }).catch(function (e) {
+    msg.textContent = /401|404|400/.test(String(e)) ? 'Check the ThingSpeak channel ID and Read API Key in settings' : 'Could not load the history - check the internet connection';
+  });
+}
+function drawLegend() {
+  var e = document.getElementById('gLeg');
+  e.innerHTML = '';
+  G.names.forEach(function (n, i) {
+    var s = document.createElement('span');
+    s.innerHTML = '<b style="color:' + GCOL[i] + '">&#9632;</b> ' + esc(n);
+    if (!G.show[i]) s.className = 'off';
+    s.onclick = function () { G.show[i] = !G.show[i]; drawLegend(); drawGraph(); };
+    e.appendChild(s);
+  });
+}
+function drawGraph() {
+  var svg = document.getElementById('gSvg'), W = svg.clientWidth || 360, H = svg.clientHeight || 340;
+  svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+  var L = 34, R = 8, T = 8, B = 22, w = W - L - R, h = H - T - B, n = G.names.length;
+  var t1 = Date.now(), t0 = t1 - G.days * 86400000;
+  var mn = 1e9, mx = -1e9;
+  G.pts.forEach(function (p) { for (var i = 0; i < n; i++) if (G.show[i] && p[i + 1] != null) { mn = Math.min(mn, p[i + 1]); mx = Math.max(mx, p[i + 1]); } });
+  if (mn > mx) { svg.innerHTML = ''; G.ch = null; return; }
+  var st = mx - mn > 60 ? 20 : mx - mn > 25 ? 10 : 5;
+  var lo = Math.floor((mn - 1) / st) * st, hi = Math.ceil((mx + 1) / st) * st;
+  if (hi - lo < 2 * st) hi = lo + 2 * st;
+  function X(t) { return L + (t - t0) / (t1 - t0) * w; }
+  function Y(v) { return T + h - (v - lo) / (hi - lo) * h; }
+  var out = '';
+  for (var v = lo; v <= hi + 0.01; v += st) {
+    out += '<line x1="' + L + '" x2="' + (L + w) + '" y1="' + Y(v) + '" y2="' + Y(v) + '" stroke="#4a382c"/>' +
+           '<text x="' + (L - 5) + '" y="' + (Y(v) + 4) + '" fill="#cdbca6" font-size="11" text-anchor="end">' + v + '&#176;</text>';
+  }
+  // time marks: every 6 h for a day, every day otherwise (at local midnight)
+  var step = G.days === 1 ? 6 * 3600000 : 86400000, d = new Date(t0);
+  d.setMinutes(0, 0, 0);
+  if (G.days === 1) d.setHours(Math.ceil(d.getHours() / 6) * 6); else { d.setHours(24); }
+  for (var tm = d.getTime(); tm < t1; tm += step) {
+    var dd = new Date(tm), lab = G.days === 1 ? ((dd.getHours() % 12 || 12) + (dd.getHours() < 12 ? 'a' : 'p'))
+                                               : dd.toLocaleDateString(undefined, {weekday: 'short'});
+    out += '<line x1="' + X(tm) + '" x2="' + X(tm) + '" y1="' + T + '" y2="' + (T + h) + '" stroke="#35261d"/>' +
+           '<text x="' + X(tm) + '" y="' + (H - 6) + '" fill="#8c7c6c" font-size="11" text-anchor="middle">' + lab + '</text>';
+  }
+  for (var i = 0; i < n; i++) {
+    if (!G.show[i]) continue;
+    var path = '', prev = null;
+    G.pts.forEach(function (p) {
+      var val = p[i + 1];
+      if (val == null) return;
+      path += (prev != null && p[0] - prev < 30 * 60000 ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(val).toFixed(1);
+      prev = p[0];
+    });
+    if (path) out += '<path d="' + path + '" fill="none" stroke="' + GCOL[i] + '" stroke-width="2" stroke-linejoin="round"/>';
+  }
+  out += '<g id="gHov"></g>';
+  svg.innerHTML = out;
+  G.ch = {X: X, Y: Y, t0: t0, t1: t1, L: L, w: w, T: T, h: h, W: W};
+}
+function graphTouch(cx) {
+  var c = G.ch, g = document.getElementById('gHov');
+  if (!c || !g || !G.pts.length) return;
+  var r = document.getElementById('gSvg').getBoundingClientRect(), x = (cx - r.left) * (c.W / r.width);
+  var t = c.t0 + (x - c.L) / c.w * (c.t1 - c.t0), best = null, bd = 1e15;
+  G.pts.forEach(function (p) { var dd = Math.abs(p[0] - t); if (dd < bd) { bd = dd; best = p; } });
+  if (!best) return;
+  var px = c.X(best[0]), s = '<line x1="' + px + '" x2="' + px + '" y1="' + c.T + '" y2="' + (c.T + c.h) + '" stroke="#fff" stroke-opacity=".4"/>';
+  var parts = [];
+  G.names.forEach(function (nm, i) {
+    var v = best[i + 1];
+    if (v == null || !G.show[i]) return;
+    s += '<circle cx="' + px + '" cy="' + c.Y(v) + '" r="4" fill="' + GCOL[i] + '"/>';
+    parts.push('<b style="color:' + GCOL[i] + '">' + esc(nm) + '</b> ' + Math.round(v) + '&#176;');
+  });
+  g.innerHTML = s;
+  var dt = new Date(best[0]);
+  document.getElementById('gRead').innerHTML = dt.toLocaleDateString(undefined, {weekday: 'short'}) + ' ' + fmtTime(best[0] / 1000) + ': ' + parts.join(' &#183; ');
+}
+document.getElementById('graphBtn').onclick = openGraph;
+document.getElementById('gClose').onclick = function () { document.getElementById('graphPage').classList.remove('show'); };
+document.getElementById('gRange').onclick = function (e) {
+  var d = e.target.dataset.d; if (!d) return;
+  G.days = +d;
+  document.querySelectorAll('#gRange button').forEach(function (b) { b.className = b.dataset.d === d ? 'sel' : ''; });
+  document.getElementById('gRead').textContent = 'Touch the graph to see the readings';
+  loadGraph();
+};
+(function () {
+  var sv = document.getElementById('gSvg');
+  sv.addEventListener('touchstart', function (e) { graphTouch(e.touches[0].clientX); }, {passive: true});
+  sv.addEventListener('touchmove', function (e) { graphTouch(e.touches[0].clientX); }, {passive: true});
+  sv.addEventListener('mousemove', function (e) { graphTouch(e.clientX); });
+})();
+window.addEventListener('resize', function () { if (document.getElementById('graphPage').classList.contains('show')) drawGraph(); });
+
 // ---------- settings ----------
 function showSettings() {
   var c = cfg || {};
@@ -365,6 +508,8 @@ function showSettings() {
   document.getElementById('sPass').value = c.pass || '';
   document.getElementById('sPrefix').value = c.prefix || 'momhouse';
   document.getElementById('sUnits').value = c.units || 'unit1,unit2';
+  document.getElementById('sTsId').value = c.tsId || '';
+  document.getElementById('sTsKey').value = c.tsKey || '';
   document.getElementById('setMsg').textContent = '';
   document.getElementById('setPage').classList.add('show');
 }
@@ -374,7 +519,9 @@ function readSettings() {
     user: document.getElementById('sUser').value.trim(),
     pass: document.getElementById('sPass').value,
     prefix: document.getElementById('sPrefix').value.trim() || 'momhouse',
-    units: document.getElementById('sUnits').value.trim() || 'unit1,unit2'
+    units: document.getElementById('sUnits').value.trim() || 'unit1,unit2',
+    tsId: document.getElementById('sTsId').value.trim(),
+    tsKey: document.getElementById('sTsKey').value.trim()
   };
 }
 document.getElementById('gear').onclick = showSettings;
@@ -387,6 +534,7 @@ document.getElementById('setSave').onclick = function () {
   document.getElementById('setPage').classList.remove('show');
   units = {}; pend = {};
   buildCards();
+  drawHouse();
   connect();
 };
 document.getElementById('setLink').onclick = function () {
@@ -404,6 +552,7 @@ document.addEventListener('visibilitychange', function () {
 });
 
 buildCards();
+drawHouse();
 if (typeof mqtt === 'undefined') setConn(false, 'No internet');
 else connect();
 </script>
