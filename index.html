@@ -73,6 +73,12 @@ label.chk input{width:22px;height:22px}
 .gnav .btn{flex:0 0 auto;padding:11px 14px}
 .gnav .btn:disabled{opacity:.35}
 #gWhen{flex:1;text-align:center;font-size:14px;color:var(--label)}
+.viewinfo{display:none;text-align:center;font-size:15px;color:var(--label);margin-top:4px;line-height:1.5}
+body.view .ctl{display:none}
+body.view .step{visibility:hidden}
+body.view .viewinfo{display:block}
+.prof{margin:0 0 14px}
+.schedwhich{font-size:14px;color:var(--label);text-align:center;margin:10px 0 0}
 .msg{color:var(--hot);text-align:center;min-height:20px;font-size:15px;margin:6px 0}
 </style>
 </head>
@@ -81,6 +87,9 @@ label.chk input{width:22px;height:22px}
   <h1>Heat</h1>
   <div><span class="conn" id="conn"><b></b>Connecting</span><button class="iconbtn" id="gear" aria-label="Settings">&#9881;</button></div>
 </header>
+<div class="card prof" id="profCard" style="display:none"><div class="seglabel" style="margin-top:0">Schedule for the whole house</div>
+  <div class="seg ctl" id="profSeg"><button data-v="home">Home</button><button data-v="away">Away</button><button data-v="party">Party</button></div>
+  <div class="viewinfo" id="profView"></div><div class="schedwhich ctl" id="profMix"></div></div>
 <div id="units"></div>
 <div class="card house" id="house" style="display:none"><div class="name" style="margin-bottom:6px">Around the house</div><div id="houseRows"></div>
   <div class="btnrow" id="graphRow" style="display:none"><button class="btn" id="graphBtn">Temperature graph</button></div></div>
@@ -89,7 +98,11 @@ label.chk input{width:22px;height:22px}
 <!-- Schedule editor -->
 <div class="overlay" id="schedPage">
   <h2 id="schedTitle">Schedule</h2>
-  <div class="seg" id="dayTabs"><button data-d="wd" class="sel">Weekdays</button><button data-d="we">Weekends</button></div>
+  <div class="seg" id="profTabs"><button data-v="home">Home</button><button data-v="away">Away</button><button data-v="party">Party</button></div>
+  <div class="seg" id="kindTabs"><button data-v="heat">Heat</button><button data-v="cool">Cool / Dry</button></div>
+  <div class="schedwhich" id="schedWhich"></div>
+  <div style="height:6px"></div>
+  <div class="seg" id="dayTabs" style="display:none"><button data-d="wd" class="sel">Every day</button></div>
   <div style="height:12px"></div>
   <div id="periods"></div>
   <label class="chk" id="copyRow"><input type="checkbox" id="copyOther"> <span id="copyLabel">Also use for the other room</span></label>
@@ -104,6 +117,7 @@ label.chk input{width:22px;height:22px}
   <div id="gLeg"></div>
   <svg id="gSvg"></svg>
   <div id="gRead">Touch the graph to see the readings</div>
+  <div class="hint" id="gKey" style="display:none">Bands under the graph: <b style="color:#ff8a3d">heating</b> &#183; <b style="color:#65baff">cooling</b> &#183; <b style="color:#4dd0e1">dry</b> &#183; <b style="color:#8c7c6c">resting (warm enough)</b> &#183; blank = off</div>
   <div class="gnav"><button class="btn" id="gOlder">&#9664; Older</button><div id="gWhen"></div><button class="btn" id="gNewer">Newer &#9654;</button></div>
   <div class="msg" id="gMsg"></div>
   <div class="btnrow"><button class="btn" id="gClose">Close</button></div>
@@ -116,11 +130,14 @@ label.chk input{width:22px;height:22px}
   <div class="field"><div>Username</div><input id="sUser" autocapitalize="none" autocomplete="off"></div>
   <div class="field"><div>Password</div><input id="sPass" type="password" autocomplete="off"></div>
   <div class="field"><div>House name (topic prefix)</div><input id="sPrefix" autocapitalize="none" value="momhouse"></div>
+  <label class="chk"><input type="checkbox" id="sView"> View only (show temperatures, no controls)</label>
   <div class="field"><div>Controllers (comma separated)</div><input id="sUnits" autocapitalize="none" value="unit1,unit2"></div>
   <div class="field"><div>ThingSpeak temperature channel ID (for the graph)</div><input id="sTsId" inputmode="numeric" autocomplete="off"></div>
   <div class="field"><div>ThingSpeak Read API Key</div><input id="sTsKey" autocapitalize="characters" autocomplete="off"></div>
   <div class="field"><div>ThingSpeak humidity channel ID (for the second thermostat line)</div><input id="sTs2Id" inputmode="numeric" autocomplete="off"></div>
   <div class="field"><div>Its Read API Key</div><input id="sTs2Key" autocapitalize="characters" autocomplete="off"></div>
+  <div class="field"><div>ThingSpeak mini-split channel ID (box thermometers and when the units run)</div><input id="sTs3Id" inputmode="numeric" autocomplete="off"></div>
+  <div class="field"><div>Its Read API Key</div><input id="sTs3Key" autocapitalize="characters" autocomplete="off"></div>
   <div class="msg" id="setMsg"></div>
   <div class="btnrow"><button class="btn" id="setCancel">Cancel</button><button class="btn main" id="setSave">Save</button></div>
   <div class="btnrow"><button class="btn" id="setLink">Copy setup link for another phone</button></div>
@@ -130,7 +147,8 @@ label.chk input{width:22px;height:22px}
 <script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
 <script>
 var cfg = loadCfg(), client = null, units = {}, house = null, pend = {}, editing = null, editDay = 'wd', draft = null;
-var MODES = [['off','Off'],['heat','Heat'],['cool','Cool'],['auto','Auto']];
+var MODES = [['off','Off'],['heat','Heat'],['cool','Cool'],['dry','Dry']];
+var PROFS = {home: 'Home', away: 'Away', party: 'Party'};
 var FANS = [['auto','Auto'],['low','Low'],['medium','Med'],['high','High']];
 var PNAMES = ['Wake','Day','Evening','Night'];
 
@@ -177,7 +195,7 @@ function connect() {
   client.on('connect', function () {
     setConn(true, 'Connected');
     var p = cfg.prefix || 'momhouse';
-    client.subscribe([p + '/+/state', p + '/+/status', p + '/house'], {qos: 1});
+    client.subscribe([p + '/+/state', p + '/+/status', p + '/+/sched', p + '/house'], {qos: 1});
   });
   client.on('reconnect', function () { setConn(false, 'Reconnecting'); });
   client.on('offline', function () { setConn(false, 'Offline'); });
@@ -193,7 +211,10 @@ function connect() {
     units[id] = units[id] || {};
     if (parts[2] === 'status') units[id].online = body === 'online';
     if (parts[2] === 'state') { try { units[id].s = JSON.parse(body); } catch (e) {} }
+    if (parts[2] === 'sched') { try { units[id].sched = JSON.parse(body); } catch (e) {} return; }
     drawUnit(id);
+    drawProf();
+    drawHouse();
   });
 }
 function setConn(on, text) {
@@ -202,6 +223,7 @@ function setConn(on, text) {
   e.innerHTML = '<b></b>' + esc(text);
 }
 function send(id, obj) {
+  if (cfg && cfg.view) return false;          // view-only phone: never sends anything
   if (!client || !client.connected) { flash(id, 'Not connected - try again in a moment'); return false; }
   if (units[id] && units[id].online === false) flash(id, 'This controller is offline right now');
   client.publish((cfg.prefix || 'momhouse') + '/' + id + '/cmd', JSON.stringify(obj), {qos: 1});
@@ -231,7 +253,8 @@ function buildCards() {
       '<button class="step" data-u="' + id + '" data-d="1" aria-label="Warmer">+</button></div>' +
       '<div class="status" id="st-' + id + '">Waiting for the controller...</div>' +
       '<div class="msg" id="msg-' + id + '"></div>' +
-      '<div class="btnrow"><button class="btn" id="hold-' + id + '">Hold</button>' +
+      '<div class="viewinfo" id="vi-' + id + '"></div>' +
+      '<div class="ctl"><div class="btnrow"><button class="btn" id="hold-' + id + '">Hold</button>' +
       '<button class="btn" id="sched-' + id + '">Schedule</button></div>' +
       '<div class="seglabel">Mode</div><div class="seg" id="mode-' + id + '">' +
       MODES.map(function (m) { return '<button data-v="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>' +
@@ -239,7 +262,7 @@ function buildCards() {
       FANS.map(function (m) { return '<button data-v="' + m[0] + '">' + m[1] + '</button>'; }).join('') + '</div>' +
       '<div class="seglabel">Temperature from</div><select class="pick" id="src-' + id + '"></select>' +
       '<div class="seglabel">Follow me (the unit heats to this temperature, not its own)</div><div class="seg" id="fol-' + id + '">' +
-      '<button data-v="1">On</button><button data-v="0">Off</button></div>';
+      '<button data-v="1">On</button><button data-v="0">Off</button></div></div>';
     box.appendChild(c);
     c.querySelectorAll('.step').forEach(function (b) { b.onclick = function () { nudge(id, +b.dataset.d); }; });
     document.getElementById('mode-' + id).onclick = function (e) {
@@ -267,9 +290,10 @@ function buildCards() {
 
 // + and -: show the new number right away, send it once the taps stop
 function nudge(id, d) {
+  if (cfg && cfg.view) return;
   var u = units[id];
   if (!u || !u.s) return;
-  if (u.s.mode === 'off' || u.s.mode === 'fan') { flash(id, 'Pick Heat, Cool or Auto first'); return; }
+  if (u.s.mode === 'off' || u.s.mode === 'fan') { flash(id, 'Pick Heat, Cool or Dry first'); return; }
   var p = pend[id] || (pend[id] = {v: u.s.set});
   p.v = Math.max(50, Math.min(86, p.v + d));
   clearTimeout(p.t);
@@ -296,10 +320,17 @@ function drawUnit(id) {
   if (p && p.sentAt && s.set === p.v && Date.now() - p.sentAt > 500) { delete pend[id]; p = null; }
   document.getElementById('name-' + id).textContent = s.name || id;
   document.getElementById('room-' + id).textContent = s.room == null ? '--' : Math.round(s.room) + '\u00b0';
+  var vm = {off: 'Off', heat: 'Heat', cool: 'Cool', auto: 'Auto', dry: 'Dry', fan: 'Fan only'}[s.mode] || s.mode;
+  var vf = {auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High'}[s.fan] || s.fan;
+  document.getElementById('vi-' + id).innerHTML = esc(vm) + ' \u00b7 Fan ' + esc(vf) +
+    (s.follow ? ' \u00b7 Follow me on' : '') + '<br>Temperature from ' +
+    esc(s.src ? s.src + (s.src_ok ? '' : ' (waiting - using the box)') : 'the box') +
+    (s.hold ? ' \u00b7 Holding' : '');
   drawSrc(id);
   var active = s.mode !== 'off' && s.mode !== 'fan';
   document.getElementById('set-' + id).textContent = active ? (p ? p.v : s.set) + '\u00b0' : (s.mode === 'fan' ? 'Fan' : 'Off');
-  document.getElementById('setl-' + id).textContent = active ? (s.mode === 'cool' ? 'Cool to' : s.mode === 'auto' ? 'Keep at' : 'Heat to') : '';
+  document.getElementById('setl-' + id).textContent = active ? (s.mode === 'cool' ? 'Cool to' : s.mode === 'dry' ? 'Dry at' : s.mode === 'auto' ? 'Keep at' : 'Heat to') : '';
+  var pn = s.profile && s.profile !== 'home' ? PROFS[s.profile] || s.profile : '';
   var st;
   if (u.online === false) st = 'Controller is offline';
   else if (!active) st = s.mode === 'fan' ? 'Fan only' : 'Turned off';
@@ -307,8 +338,8 @@ function drawUnit(id) {
   else if (s.hold) st = 'Holding ' + s.hold_f + '\u00b0 until you resume';
   else if (s.ovr && s.until) st = 'Until ' + fmtTime(s.until) + dayWord(s.until) + ', then ' + s.next_f + '\u00b0';
   else if (s.ovr) st = 'Changed by hand';
-  else if (s.next_at) st = 'On schedule \u00b7 ' + s.next_f + '\u00b0 at ' + fmtTime(s.next_at) + dayWord(s.next_at);
-  else st = 'On schedule';
+  else if (s.next_at) st = (pn ? pn + ' schedule' : 'On schedule') + ' \u00b7 ' + s.next_f + '\u00b0 at ' + fmtTime(s.next_at) + dayWord(s.next_at);
+  else st = pn ? pn + ' schedule' : 'On schedule';
   if (active && u.online !== false && !p && s.low === 'off') st += ' \u00b7 unit resting (warm enough)';
   else if (active && u.online !== false && !p && s.low === 'on') st += ' \u00b7 unit heating at its lowest';
   if (active && u.online !== false && !p && s.boost) st += ' \u00b7 boosting (room not warming)';
@@ -319,7 +350,7 @@ function drawUnit(id) {
   hb.className = 'btn' + (s.hold || s.ovr ? ' main' : '');
   hb.disabled = !active;
   document.querySelectorAll('#mode-' + id + ' button').forEach(function (b) {
-    b.className = (b.dataset.v === s.mode || (b.dataset.v === 'auto' && s.mode === 'auto')) ? 'sel' : '';
+    b.className = b.dataset.v === s.mode ? 'sel' : '';
   });
   document.querySelectorAll('#fan-' + id + ' button').forEach(function (b) { b.className = b.dataset.v === s.fan ? 'sel' : ''; });
   document.querySelectorAll('#fol-' + id + ' button').forEach(function (b) { b.className = (b.dataset.v === '1') === (s.follow === true) && s.follow !== undefined ? 'sel' : ''; });
@@ -346,18 +377,46 @@ function drawSrc(id) {
   sel.value = cur;
 }
 
-// ---------- house temperatures (from the big screen) ----------
+// ---------- Home / Away / Party (sent to every room) ----------
+function drawProf() {
+  var ps = unitIds().map(function (id) { return units[id] && units[id].s && units[id].s.profile; }).filter(Boolean);
+  document.getElementById('profCard').style.display = ps.length ? '' : 'none';
+  if (!ps.length) return;
+  var same = ps.every(function (p) { return p === ps[0]; });
+  document.querySelectorAll('#profSeg button').forEach(function (b) { b.className = same && b.dataset.v === ps[0] ? 'sel' : ''; });
+  document.getElementById('profMix').textContent = same ? '' : 'The rooms differ: ' +
+    unitIds().map(function (id) { var s = units[id] && units[id].s; return s ? (s.name || id) + ' ' + (PROFS[s.profile] || s.profile) : ''; }).filter(Boolean).join(', ');
+  document.getElementById('profView').textContent = same ? (PROFS[ps[0]] || ps[0]) + ' schedule' :
+    unitIds().map(function (id) { var s = units[id] && units[id].s; return s ? (s.name || id) + ': ' + (PROFS[s.profile] || s.profile) : ''; }).filter(Boolean).join(' \u00b7 ');
+}
+document.getElementById('profSeg').onclick = function (e) {
+  var v = e.target.dataset.v; if (!v) return;
+  unitIds().forEach(function (id) {
+    if (units[id] && units[id].s) send(id, {profile: v});
+  });
+  document.querySelectorAll('#profSeg button').forEach(function (b) { b.className = b.dataset.v === v ? 'sel' : ''; });
+};
+
+// ---------- house temperatures (from the big screen, plus each box's own thermometer) ----------
 function drawHouse() {
-  if (!house || !house.tiles) {
+  var list = [];
+  (house && house.tiles || []).forEach(function (t) {
+    if (t.t != null) list.push({n: t.n, t: t.t, h: t.h, old: t.age < 0 || t.age > 900});
+  });
+  unitIds().forEach(function (id) {
+    var u = units[id], s = u && u.s;
+    if (s && s.own != null) list.push({n: (s.name || id) + ' box', t: s.own, h: null, old: u.online === false});
+  });
+  if (!list.length) {
     document.getElementById('house').style.display = hasGraph() ? '' : 'none';
     document.getElementById('graphRow').style.display = hasGraph() ? '' : 'none';
     return;
   }
-  var rows = house.tiles.filter(function (t) { return t.t != null; }).map(function (t) {
-    var old = t.age < 0 || t.age > 900;
-    return '<div class="row"><span>' + esc(t.n) + '</span><span class="' + (old ? 'old' : '') + '">' +
+  list.sort(function (a, b) { return b.t - a.t; });       // warmest first
+  var rows = list.map(function (t) {
+    return '<div class="row"><span>' + esc(t.n) + '</span><span class="' + (t.old ? 'old' : '') + '">' +
       Math.round(t.t) + '\u00b0' + (t.h != null ? ' <small style="color:var(--dim);font-weight:400">' + Math.round(t.h) + '%</small>' : '') +
-      (old ? ' (old)' : '') + '</span></div>';
+      (t.old ? ' (old)' : '') + '</span></div>';
   });
   document.getElementById('houseRows').innerHTML = rows.join('');
   unitIds().forEach(drawSrc);
@@ -366,11 +425,23 @@ function drawHouse() {
 }
 
 // ---------- schedule editor ----------
+// Each room has Home / Away / Party schedules, each with a heat and a cool version (Cool and Dry use
+// the cool one). The editor opens on the one in use; the tabs flip to the others. Every schedule
+// changed before Save is sent.
+var editProf = 'home', editKind = 'heat', drafts = {};
+function schedOf(id, p, k) {
+  var u = units[id], s = u && u.s, all = u && u.sched;
+  if (all && all[p] && all[p][k]) return all[p][k];
+  if (s && (s.profile || 'home') === p && (s.sk || 'heat') === k) return {wd: s.wd, we: s.we};
+  return null;
+}
 function openSched(id) {
   var s = units[id] && units[id].s;
   if (!s) return;
   editing = id;
-  draft = {wd: s.wd.map(function (p) { return p.slice(); }), we: s.we.map(function (p) { return p.slice(); })};
+  drafts = {};
+  editProf = s.profile || 'home';
+  editKind = s.sk || 'heat';
   editDay = 'wd';
   document.getElementById('schedTitle').textContent = (s.name || id) + ' schedule';
   var o = otherUnit(id), on = o && units[o] && units[o].s;
@@ -378,12 +449,29 @@ function openSched(id) {
   if (on) document.getElementById('copyLabel').textContent = 'Also use for ' + (units[o].s.name || o);
   document.getElementById('copyOther').checked = false;
   document.getElementById('schedMsg').textContent = '';
-  drawPeriods();
+  pickDraft();
   document.getElementById('schedPage').classList.add('show');
 }
+function pickDraft() {
+  var key = editProf + '/' + editKind;
+  if (!drafts[key]) {
+    var src = schedOf(editing, editProf, editKind);
+    if (!src) { draft = null; drawPeriods(); return; }
+    drafts[key] = {wd: src.wd.map(function (p) { return p.slice(); }), we: src.we.map(function (p) { return p.slice(); }), orig: JSON.stringify([src.wd, src.we])};
+  }
+  draft = drafts[key];
+  drawPeriods();
+}
 function drawPeriods() {
+  var s = units[editing] && units[editing].s || {};
+  document.querySelectorAll('#profTabs button').forEach(function (b) { b.className = b.dataset.v === editProf ? 'sel' : ''; });
+  document.querySelectorAll('#kindTabs button').forEach(function (b) { b.className = b.dataset.v === editKind ? 'sel' : ''; });
   document.querySelectorAll('#dayTabs button').forEach(function (b) { b.className = b.dataset.d === editDay ? 'sel' : ''; });
+  var inUse = (s.profile || 'home') === editProf && (s.sk || 'heat') === editKind;
+  document.getElementById('schedWhich').textContent = PROFS[editProf] + ' \u00b7 ' + (editKind === 'cool' ? 'cooling and dry' : 'heating') +
+    (inUse ? ' \u2014 in use now' : ' \u2014 not in use now');
   var box = document.getElementById('periods');
+  if (!draft) { box.innerHTML = '<p class="hint">Update the controller to edit this schedule.</p>'; return; }
   box.innerHTML = draft[editDay].map(function (p, i) {
     return '<div class="prow"><div class="pl"><div>' + PNAMES[i] + '</div><input type="time" data-i="' + i + '" value="' + minToStr(p[0]) + '"></div>' +
       '<button class="sstep" data-i="' + i + '" data-d="-1">&minus;</button><div class="tv">' + p[1] + '\u00b0</div>' +
@@ -401,23 +489,37 @@ function drawPeriods() {
   });
 }
 document.getElementById('dayTabs').onclick = function (e) { if (e.target.dataset.d) { editDay = e.target.dataset.d; drawPeriods(); } };
+document.getElementById('profTabs').onclick = function (e) { if (e.target.dataset.v) { editProf = e.target.dataset.v; pickDraft(); } };
+document.getElementById('kindTabs').onclick = function (e) { if (e.target.dataset.v) { editKind = e.target.dataset.v; pickDraft(); } };
 document.getElementById('schedCancel').onclick = function () { document.getElementById('schedPage').classList.remove('show'); };
 document.getElementById('schedSave').onclick = function () {
-  ['wd', 'we'].forEach(function (k) { draft[k].sort(function (a, b) { return a[0] - b[0]; }); });
-  for (var k in draft) for (var i = 1; i < 4; i++) if (draft[k][i][0] === draft[k][i - 1][0]) {
-    document.getElementById('schedMsg').textContent = 'Two times are the same - change one of them.';
-    return;
+  var keys = Object.keys(drafts), msgs = [];
+  for (var n = 0; n < keys.length; n++) {
+    var d = drafts[keys[n]];
+    ['wd', 'we'].forEach(function (k) { d[k].sort(function (a, b) { return a[0] - b[0]; }); });
+    for (var k in {wd: 1, we: 1}) for (var i = 1; i < 4; i++) if (d[k][i][0] === d[k][i - 1][0]) {
+      var pk = keys[n].split('/');
+      document.getElementById('schedMsg').textContent = 'Two times are the same in the ' + PROFS[pk[0]] + ' ' + pk[1] + ' schedule - change one of them.';
+      return;
+    }
   }
-  var ok = send(editing, {wd: draft.wd, we: draft.we});
-  var o = otherUnit(editing);
-  if (ok && o && document.getElementById('copyOther').checked) send(o, {wd: draft.wd, we: draft.we});
+  var o = otherUnit(editing), copy = o && document.getElementById('copyOther').checked, ok = true;
+  keys.forEach(function (key) {
+    var d = drafts[key], pk = key.split('/');
+    if (!copy && JSON.stringify([d.wd, d.we]) === d.orig && JSON.stringify(d.wd) === JSON.stringify(d.we)) return;      // unchanged
+    var msg = {wd: d.wd, we: d.wd, sp: pk[0], sk: pk[1]};      // one schedule for every day
+    ok = send(editing, msg) && ok;
+    if (ok && copy) send(o, msg);
+  });
   if (ok) document.getElementById('schedPage').classList.remove('show');
   else document.getElementById('schedMsg').textContent = 'Not connected - try again in a moment.';
 };
 
 // ---------- temperature graph (ThingSpeak history) ----------
 var GCOL = ['#ef5350', '#64b5f6', '#81c784', '#ffb74d', '#ba68c8', '#4dd0e1', '#fff176', '#ffffff', '#ff8a65', '#f48fb1'];
-var G = {hours: 24, end: 0, req: 0, t0: 0, t1: 0, names: [], pts: [], show: [], ch: null};
+var G = {hours: 24, end: 0, req: 0, t0: 0, t1: 0, names: [], kinds: [], pts: [], show: [], ch: null, bands: [], bandNames: []};
+// what each box had its unit doing (mini-split channel fields 3-4)
+var RUN = {1: ['resting (warm enough)', '#6b5a4c'], 2: ['heating', '#ff8a3d'], 3: ['cooling', '#65baff'], 4: ['dry', '#4dd0e1'], 5: ['fan only', '#9e9e9e']};
 // the time window shown: ends at G.end (0 = now)
 function gWindow() {
   G.t1 = G.end || Date.now();
@@ -425,11 +527,28 @@ function gWindow() {
 }
 function tsTime(ms) { return new Date(ms).toISOString().slice(0, 19).replace('T', ' '); }   // UTC
 function isTstat(n) { return /thermostat/i.test(n); }
-// colours: house sensors in order; thermostats white and deep orange (same as the big screen)
+// colours: house sensors in order; thermostats white and deep orange (same as the big screen);
+// set points dashed in their room's thermostat colour
 function gcol(i) {
-  var k = 0, t = isTstat(G.names[i]);
-  for (var j = 0; j < i; j++) if (isTstat(G.names[j]) === t) k++;
-  return t ? ['#ffffff', '#ff8a65', '#f48fb1'][k % 3] : GCOL[k % GCOL.length];
+  var kind = G.kinds[i] || (isTstat(G.names[i]) ? 'tstat' : 'temp'), k = 0;
+  for (var j = 0; j < i; j++) if ((G.kinds[j] || (isTstat(G.names[j]) ? 'tstat' : 'temp')) === kind) k++;
+  return kind === 'temp' ? GCOL[k % GCOL.length] : ['#ffffff', '#ff8a65', '#f48fb1'][k % 3];
+}
+function gkind(i) { return G.kinds[i] || (isTstat(G.names[i]) ? 'tstat' : 'temp'); }
+// legend and readout order: warmest (latest reading in view) first
+function gOrder() {
+  var last = G.names.map(function () { return null; });
+  G.pts.forEach(function (p) {
+    if (p[0] < G.t0 || p[0] > G.t1) return;
+    for (var i = 0; i < G.names.length; i++) if (p[i + 1] != null) last[i] = p[i + 1];
+  });
+  return G.names.map(function (n, i) { return i; }).sort(function (a, b) {
+    var x = last[a], y = last[b];
+    if (x == null && y == null) return a - b;
+    if (x == null) return 1;
+    if (y == null) return -1;
+    return y - x || a - b;
+  });
 }
 function hasGraph() { return !!(cfg && cfg.tsId && cfg.tsKey); }
 function openGraph() {
@@ -450,19 +569,37 @@ function loadGraph() {
   }
   function get(u) { return fetch(u).then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }); }
   // main channel: every named field. Second channel (the humidity one): only the thermostat field(s).
+  // Mini-split channel: fields 1-2 box thermometers, 3-4 what the units were doing, 5-6 set points.
   var jobs = [get(chUrl(cfg.tsId, cfg.tsKey))];
-  if (cfg.ts2Id && cfg.ts2Key) jobs.push(get(chUrl(cfg.ts2Id, cfg.ts2Key)).catch(function () { return null; }));
+  jobs.push(cfg.ts2Id && cfg.ts2Key ? get(chUrl(cfg.ts2Id, cfg.ts2Key)).catch(function () { return null; }) : Promise.resolve(null));
+  jobs.push(cfg.ts3Id && cfg.ts3Key ? get(chUrl(cfg.ts3Id, cfg.ts3Key)).catch(function () { return null; }) : Promise.resolve(null));
   Promise.all(jobs).then(function (res) {
     if (my !== G.req) return;            // a newer request has been made since
-    var names = [], cols = [];          // cols: [channel index, field key]
+    var names = [], cols = [], kinds = [];          // cols: [channel index, field key]
     res.forEach(function (j, c) {
       if (!j) return;
       var ch = j.channel || {};
       for (var i = 1; i <= 8; i++) {
         var nm = ch['field' + i];
-        if (nm && (c === 0 || isTstat(nm))) { names.push(nm); cols.push([c, 'field' + i]); }
+        if (c === 2) {
+          if (i === 1 || i === 2) { names.push(nm || 'Box ' + i); cols.push([c, 'field' + i]); kinds.push('temp'); }
+          if (i === 5 || i === 6) { names.push(nm || 'Set point ' + (i - 4)); cols.push([c, 'field' + i]); kinds.push('set'); }
+          continue;
+        }
+        if (nm && (c === 0 || isTstat(nm))) { names.push(nm); cols.push([c, 'field' + i]); kinds.push(isTstat(nm) ? 'tstat' : 'temp'); }
       }
     });
+    // run bands: [[time, state unit 1, state unit 2], ...]
+    var bands = [], bandNames = [];
+    if (res[2]) {
+      var ch3 = res[2].channel || {};
+      bandNames = [ch3.field3 || 'Unit 1', ch3.field4 || 'Unit 2'].map(function (n) { return n.replace(/\s*(running|run|state)$/i, ''); });
+      (res[2].feeds || []).forEach(function (f) {
+        var a = parseInt(f.field3, 10), b = parseInt(f.field4, 10);
+        if (!isNaN(a) || !isNaN(b)) bands.push([Date.parse(f.created_at), isNaN(a) ? null : a, isNaN(b) ? null : b]);
+      });
+      bands.sort(function (x, y) { return x[0] - y[0]; });
+    }
     var pts = [];
     res.forEach(function (j, c) {
       if (!j) return;
@@ -478,7 +615,7 @@ function loadGraph() {
     });
     pts.sort(function (a, b) { return a[0] - b[0]; });
     if (G.names.join('|') !== names.join('|')) G.show = names.map(function () { return true; });
-    G.names = names; G.pts = pts;
+    G.names = names; G.kinds = kinds; G.pts = pts; G.bands = bands; G.bandNames = bandNames;
     msg.textContent = pts.length ? '' : 'No readings in this time range';
     drawLegend(); drawGraph();
   }).catch(function (e) {
@@ -488,9 +625,10 @@ function loadGraph() {
 function drawLegend() {
   var e = document.getElementById('gLeg');
   e.innerHTML = '';
-  G.names.forEach(function (n, i) {
+  gOrder().forEach(function (i) {
+    var n = G.names[i], k = gkind(i);
     var s = document.createElement('span');
-    s.innerHTML = '<b style="color:' + gcol(i) + '">' + (isTstat(n) ? '&#9644;' : '&#9632;') + '</b> ' + (isTstat(n) ? '<b>' + esc(n) + '</b>' : esc(n));
+    s.innerHTML = '<b style="color:' + gcol(i) + '">' + (k === 'tstat' ? '&#9644;' : k === 'set' ? '&#8211; &#8211;' : '&#9632;') + '</b> ' + (k === 'tstat' ? '<b>' + esc(n) + '</b>' : esc(n));
     if (!G.show[i]) s.className = 'off';
     s.onclick = function () { G.show[i] = !G.show[i]; drawLegend(); drawGraph(); };
     e.appendChild(s);
@@ -499,14 +637,17 @@ function drawLegend() {
 function drawGraph() {
   var svg = document.getElementById('gSvg'), W = svg.clientWidth || 360, H = svg.clientHeight || 340;
   svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
-  var L = 34, R = 8, T = 8, B = 22, w = W - L - R, h = H - T - B, n = G.names.length;
+  var nb = G.bands.length ? 2 : 0, BH = 9;                 // run bands under the plot
+  document.getElementById('gKey').style.display = nb ? '' : 'none';
+  var L = 34, R = 8, T = 8, B = 22 + nb * (BH + 3), w = W - L - R, h = H - T - B, n = G.names.length;
   var t1 = G.t1, t0 = G.t0;
   var mn = 1e9, mx = -1e9;
   G.pts.forEach(function (p) {
     if (p[0] < t0 || p[0] > t1) return;
     for (var i = 0; i < n; i++) if (G.show[i] && p[i + 1] != null) { mn = Math.min(mn, p[i + 1]); mx = Math.max(mx, p[i + 1]); }
   });
-  if (mn > mx) { svg.innerHTML = ''; G.ch = null; return; }
+  if (mn > mx && !nb) { svg.innerHTML = ''; G.ch = null; return; }
+  if (mn > mx) { mn = 60; mx = 70; }
   // scale: 5 degrees below the lowest reading to 5 above the highest
   var lo = Math.floor(mn - 5), hi = Math.ceil(mx + 5), span = hi - lo;
   var st = span <= 12 ? 2 : span <= 40 ? 5 : span <= 80 ? 10 : 20;
@@ -528,10 +669,23 @@ function drawGraph() {
     out += '<line x1="' + X(tm) + '" x2="' + X(tm) + '" y1="' + T + '" y2="' + (T + h) + '" stroke="#35261d"/>' +
            '<text x="' + X(tm) + '" y="' + (H - 6) + '" fill="#8c7c6c" font-size="11" text-anchor="middle">' + lab + '</text>';
   }
-  // thermostats last, so their bold lines sit on top
+  // what each unit was doing, as coloured bands under the plot (each reading lasts until the next, up to 15 min)
+  for (var b = 0; b < nb; b++) {
+    var by = T + h + 4 + b * (BH + 3);
+    out += '<rect x="' + L + '" y="' + by + '" width="' + w + '" height="' + BH + '" fill="#2a1d16" stroke="#35261d"/>';
+    out += '<text x="' + (L - 3) + '" y="' + (by + BH - 1) + '" fill="#8c7c6c" font-size="8" text-anchor="end">' +
+           esc(String(G.bandNames[b] || '').split(' ')[0].slice(0, 7)) + '</text>';
+    for (var q = 0; q < G.bands.length; q++) {
+      var st0 = G.bands[q][b + 1];
+      if (!st0 || !RUN[st0]) continue;
+      var ta = Math.max(G.bands[q][0], t0), tb = Math.min(q + 1 < G.bands.length ? G.bands[q + 1][0] : t1, G.bands[q][0] + 15 * 60000, t1);
+      if (tb <= ta) continue;
+      out += '<rect x="' + X(ta).toFixed(1) + '" y="' + by + '" width="' + Math.max(1, X(tb) - X(ta)).toFixed(1) + '" height="' + BH + '" fill="' + RUN[st0][1] + '"/>';
+    }
+  }
+  // set points, then house sensors, then thermostats on top
   var order = [];
-  for (var i = 0; i < n; i++) if (!isTstat(G.names[i])) order.push(i);
-  for (i = 0; i < n; i++) if (isTstat(G.names[i])) order.push(i);
+  ['set', 'temp', 'tstat'].forEach(function (k) { for (var i = 0; i < n; i++) if (gkind(i) === k) order.push(i); });
   order.forEach(function (i) {
     if (!G.show[i]) return;
     var path = '', prev = null;
@@ -541,8 +695,9 @@ function drawGraph() {
       path += (prev != null && p[0] - prev < 30 * 60000 ? 'L' : 'M') + X(p[0]).toFixed(1) + ' ' + Y(val).toFixed(1);
       prev = p[0];
     });
-    if (path) out += '<path d="' + path + '" fill="none" stroke="' + gcol(i) + '" stroke-width="' + (isTstat(G.names[i]) ? 4 : 2) +
-                     '" stroke-linejoin="round" stroke-linecap="round"/>';
+    var k = gkind(i);
+    if (path) out += '<path d="' + path + '" fill="none" stroke="' + gcol(i) + '" stroke-width="' + (k === 'tstat' ? 4 : k === 'set' ? 1.5 : 2) +
+                     (k === 'set' ? '" stroke-dasharray="6 4' : '') + '" stroke-linejoin="round" stroke-linecap="round"/>';
   });
   out += '<g id="gHov"></g>';
   svg.innerHTML = out;
@@ -556,14 +711,21 @@ function graphTouch(cx) {
   G.pts.forEach(function (p) { var dd = Math.abs(p[0] - t); if (dd < bd) { bd = dd; best = p; } });
   if (!best) return;
   var px = c.X(best[0]), s = '<line x1="' + px + '" x2="' + px + '" y1="' + c.T + '" y2="' + (c.T + c.h) + '" stroke="#fff" stroke-opacity=".4"/>';
-  var parts = [];
+  var parts = [], vals = [];
   G.names.forEach(function (nm, i) {
     var v = null, vd = 20 * 60000;      // this line's reading nearest that time (within 20 min)
     G.pts.forEach(function (p) { var dd = Math.abs(p[0] - best[0]); if (p[i + 1] != null && dd <= vd) { vd = dd; v = p[i + 1]; } });
     if (v == null || !G.show[i]) return;
     s += '<circle cx="' + px + '" cy="' + c.Y(v) + '" r="4" fill="' + gcol(i) + '"/>';
-    parts.push('<b style="color:' + gcol(i) + '">' + esc(nm) + '</b> ' + Math.round(v) + '&#176;');
+    vals.push([v, '<b style="color:' + gcol(i) + '">' + esc(nm) + '</b> ' + Math.round(v) + '&#176;']);
   });
+  vals.sort(function (a, b) { return b[0] - a[0]; });          // warmest first
+  parts = vals.map(function (x) { return x[1]; });
+  for (var b = 0; b < (G.bands.length ? 2 : 0); b++) {          // what each unit was doing then
+    var stv = 0;
+    G.bands.forEach(function (r) { if (r[0] <= best[0] && best[0] - r[0] <= 15 * 60000 && r[b + 1] != null) stv = r[b + 1]; });
+    parts.push(esc(G.bandNames[b] || ('Unit ' + (b + 1))) + ': ' + (RUN[stv] ? RUN[stv][0] : 'off'));
+  }
   g.innerHTML = s;
   var dt = new Date(best[0]);
   document.getElementById('gRead').innerHTML = dt.toLocaleDateString(undefined, {weekday: 'short'}) + ' ' + fmtTime(best[0] / 1000) + ': ' + parts.join(' &#183; ');
@@ -620,6 +782,9 @@ function showSettings() {
   document.getElementById('sTsKey').value = c.tsKey || '';
   document.getElementById('sTs2Id').value = c.ts2Id || '';
   document.getElementById('sTs2Key').value = c.ts2Key || '';
+  document.getElementById('sTs3Id').value = c.ts3Id || '';
+  document.getElementById('sTs3Key').value = c.ts3Key || '';
+  document.getElementById('sView').checked = !!c.view;
   document.getElementById('setMsg').textContent = '';
   document.getElementById('setPage').classList.add('show');
 }
@@ -633,7 +798,10 @@ function readSettings() {
     tsId: document.getElementById('sTsId').value.trim(),
     tsKey: document.getElementById('sTsKey').value.trim(),
     ts2Id: document.getElementById('sTs2Id').value.trim(),
-    ts2Key: document.getElementById('sTs2Key').value.trim()
+    ts2Key: document.getElementById('sTs2Key').value.trim(),
+    ts3Id: document.getElementById('sTs3Id').value.trim(),
+    ts3Key: document.getElementById('sTs3Key').value.trim(),
+    view: document.getElementById('sView').checked
   };
 }
 document.getElementById('gear').onclick = showSettings;
@@ -645,6 +813,7 @@ document.getElementById('setSave').onclick = function () {
   try { localStorage.setItem('heatcfg', JSON.stringify(cfg)); } catch (e) {}
   document.getElementById('setPage').classList.remove('show');
   units = {}; pend = {};
+  applyView();
   buildCards();
   drawHouse();
   connect();
@@ -663,6 +832,11 @@ document.addEventListener('visibilitychange', function () {
   if (!document.hidden && client && !client.connected) client.reconnect();
 });
 
+function applyView() {
+  document.body.classList.toggle('view', !!(cfg && cfg.view));
+  document.querySelector('header h1').textContent = cfg && cfg.view ? 'Heat (view only)' : 'Heat';
+}
+applyView();
 buildCards();
 drawHouse();
 if (typeof mqtt === 'undefined') setConn(false, 'No internet');
