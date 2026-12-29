@@ -821,7 +821,7 @@ document.getElementById('setSave').onclick = function () {
 document.getElementById('setLink').onclick = function () {
   var c = readSettings();
   var link = location.origin + location.pathname + '#cfg=' + encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(c)))));
-  var done = function () { document.getElementById('setMsg').textContent = 'Link copied. Text it to her phone and have her open it.'; };
+  var done = function () { document.getElementById('setMsg').textContent = 'Link copied'; };
   if (navigator.clipboard) navigator.clipboard.writeText(link).then(done, function () { prompt('Copy this link:', link); });
   else prompt('Copy this link:', link);
 };
