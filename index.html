@@ -88,7 +88,7 @@ body.view .viewinfo{display:block}
   <div><span class="conn" id="conn"><b></b>Connecting</span><button class="iconbtn" id="gear" aria-label="Settings">&#9881;</button></div>
 </header>
 <div class="card prof" id="profCard" style="display:none"><div class="seglabel" style="margin-top:0">Schedule for the whole house</div>
-  <div class="seg ctl" id="profSeg"><button data-v="home">Home</button><button data-v="away">Away</button><button data-v="party">Party</button></div>
+  <div class="seg ctl" id="profSeg"><button data-v="home">Home</button><button data-v="away">Away</button><button data-v="party">Party</button><button data-v="shutdown">Shutdown</button></div>
   <div class="viewinfo" id="profView"></div><div class="schedwhich ctl" id="profMix"></div></div>
 <div id="units"></div>
 <div class="card house" id="house" style="display:none"><div class="name" style="margin-bottom:6px">Around the house</div><div id="houseRows"></div>
@@ -148,7 +148,7 @@ body.view .viewinfo{display:block}
 <script>
 var cfg = loadCfg(), client = null, units = {}, house = null, pend = {}, editing = null, editDay = 'wd', draft = null;
 var MODES = [['off','Off'],['heat','Heat'],['cool','Cool'],['dry','Dry']];
-var PROFS = {home: 'Home', away: 'Away', party: 'Party'};
+var PROFS = {home: 'Home', away: 'Away', party: 'Party', shutdown: 'Shutdown'};
 var FANS = [['auto','Auto'],['low','Low'],['medium','Med'],['high','High']];
 var PNAMES = ['Wake','Day','Evening','Night'];
 
@@ -267,6 +267,9 @@ function buildCards() {
     c.querySelectorAll('.step').forEach(function (b) { b.onclick = function () { nudge(id, +b.dataset.d); }; });
     document.getElementById('mode-' + id).onclick = function (e) {
       var v = e.target.dataset.v; if (!v) return;
+      var cur = units[id] && units[id].s;
+      if (cur && cur.profile === 'shutdown' && v !== 'off' &&
+          !confirm('This room is shut down. Turn it on and go back to the Home schedule?')) return;
       if (send(id, {mode: v})) { units[id].s && (units[id].s.mode = v); drawUnit(id); }
     };
     document.getElementById('fan-' + id).onclick = function (e) {
@@ -293,9 +296,10 @@ function nudge(id, d) {
   if (cfg && cfg.view) return;
   var u = units[id];
   if (!u || !u.s) return;
+  if (u.s.profile === 'shutdown') { flash(id, 'Shut down - pick Home, Away or Party to turn it back on'); return; }
   if (u.s.mode === 'off' || u.s.mode === 'fan') { flash(id, 'Pick Heat, Cool or Dry first'); return; }
   var p = pend[id] || (pend[id] = {v: u.s.set});
-  p.v = Math.max(50, Math.min(86, p.v + d));
+  p.v = Math.max(40, Math.min(86, p.v + d));
   clearTimeout(p.t);
   p.t = setTimeout(function () {
     if (send(id, {set: p.v})) { p.sentAt = Date.now(); }
@@ -330,9 +334,10 @@ function drawUnit(id) {
   var active = s.mode !== 'off' && s.mode !== 'fan';
   document.getElementById('set-' + id).textContent = active ? (p ? p.v : s.set) + '\u00b0' : (s.mode === 'fan' ? 'Fan' : 'Off');
   document.getElementById('setl-' + id).textContent = active ? (s.mode === 'cool' ? 'Cool to' : s.mode === 'dry' ? 'Dry at' : s.mode === 'auto' ? 'Keep at' : 'Heat to') : '';
-  var pn = s.profile && s.profile !== 'home' ? PROFS[s.profile] || s.profile : '';
+  var pn = s.profile && s.profile !== 'home' && s.profile !== 'shutdown' ? PROFS[s.profile] || s.profile : '';
   var st;
   if (u.online === false) st = 'Controller is offline';
+  else if (s.profile === 'shutdown') st = 'Shut down \u00b7 ignoring schedules';
   else if (!active) st = s.mode === 'fan' ? 'Fan only' : 'Turned off';
   else if (p) st = 'Changing to ' + p.v + '\u00b0...';
   else if (s.hold) st = 'Holding ' + s.hold_f + '\u00b0 until you resume';
@@ -386,11 +391,12 @@ function drawProf() {
   document.querySelectorAll('#profSeg button').forEach(function (b) { b.className = same && b.dataset.v === ps[0] ? 'sel' : ''; });
   document.getElementById('profMix').textContent = same ? '' : 'The rooms differ: ' +
     unitIds().map(function (id) { var s = units[id] && units[id].s; return s ? (s.name || id) + ' ' + (PROFS[s.profile] || s.profile) : ''; }).filter(Boolean).join(', ');
-  document.getElementById('profView').textContent = same ? (PROFS[ps[0]] || ps[0]) + ' schedule' :
+  document.getElementById('profView').textContent = same ? (ps[0] === 'shutdown' ? 'Shut down' : (PROFS[ps[0]] || ps[0]) + ' schedule') :
     unitIds().map(function (id) { var s = units[id] && units[id].s; return s ? (s.name || id) + ': ' + (PROFS[s.profile] || s.profile) : ''; }).filter(Boolean).join(' \u00b7 ');
 }
 document.getElementById('profSeg').onclick = function (e) {
   var v = e.target.dataset.v; if (!v) return;
+  if (v === 'shutdown' && !confirm('Shut down both mini-splits?\n\nThey will turn off and stay off, ignoring all schedules, until you pick Home, Away or Party again.')) return;
   unitIds().forEach(function (id) {
     if (units[id] && units[id].s) send(id, {profile: v});
   });
@@ -440,7 +446,7 @@ function openSched(id) {
   if (!s) return;
   editing = id;
   drafts = {};
-  editProf = s.profile || 'home';
+  editProf = s.profile && s.profile !== 'shutdown' ? s.profile : 'home';
   editKind = s.sk || 'heat';
   editDay = 'wd';
   document.getElementById('schedTitle').textContent = (s.name || id) + ' schedule';
@@ -471,7 +477,7 @@ function drawPeriods() {
   document.getElementById('schedWhich').textContent = PROFS[editProf] + ' \u00b7 ' + (editKind === 'cool' ? 'cooling and dry' : 'heating') +
     (inUse ? ' \u2014 in use now' : ' \u2014 not in use now');
   var box = document.getElementById('periods');
-  if (!draft) { box.innerHTML = '<p class="hint">Update the controller to edit this schedule.</p>'; return; }
+  if (!draft) { box.innerHTML = '<p class="hint">This box needs its new update before this schedule can be set.</p>'; return; }
   box.innerHTML = draft[editDay].map(function (p, i) {
     return '<div class="prow"><div class="pl"><div>' + PNAMES[i] + '</div><input type="time" data-i="' + i + '" value="' + minToStr(p[0]) + '"></div>' +
       '<button class="sstep" data-i="' + i + '" data-d="-1">&minus;</button><div class="tv">' + p[1] + '\u00b0</div>' +
@@ -483,7 +489,7 @@ function drawPeriods() {
   box.querySelectorAll('.sstep').forEach(function (b) {
     b.onclick = function () {
       var p = draft[editDay][+b.dataset.i];
-      p[1] = Math.max(50, Math.min(86, p[1] + (+b.dataset.d)));
+      p[1] = Math.max(40, Math.min(86, p[1] + (+b.dataset.d)));
       drawPeriods();
     };
   });
